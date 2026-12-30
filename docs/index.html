@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="KardIt" />
+  <meta name="theme-color" content="#000000" />
+  <title>KardIt</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,500;7..72,700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      --bg: #000000;
+      --card: #16181C;
+      --accent: #1D9BF0;
+      --on-accent: #FFFFFF;
+      --text: #E7E9EA;
+      --muted: #71767B;
+      --border: #2F3336;
+      --green: #00BA7C;
+      --pink: #F91880;
+      --gold: #FFD400;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+    }
+    #app {
+      display: flex; flex-direction: column; height: 100dvh; width: 100%;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      background: var(--bg);
+    }
+    /* Splash */
+    #splash {
+      position: fixed; inset: 0; z-index: 9999; background: #000;
+      display: flex; align-items: center; justify-content: center;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    #splash.hide { opacity: 0; transform: scale(1.05); pointer-events: none; }
+    .splash-lockup { display: flex; align-items: flex-end; gap: 3px; opacity: 0; animation: popIn 0.6s cubic-bezier(0.16,1,0.3,1) 0.5s forwards; }
+    .splash-word { font-size: 46px; font-weight: 800; letter-spacing: -1.2px; color: #fff; line-height: 1; }
+    .splash-k { width: 48px; height: 56px; filter: drop-shadow(0 0 18px rgba(59,130,246,0.65)); }
+    @keyframes popIn { from { opacity: 0; transform: translateY(18px) scale(0.85); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+    /* Header */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 16px; gap: 8px; flex-shrink: 0;
+    }
+    .brand { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .pill-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: 20px; padding: 7px 12px; font-size: 12px; font-weight: 700;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      cursor: pointer; white-space: nowrap;
+    }
+    .pill-btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+    .icon-circle {
+      width: 34px; height: 34px; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid var(--border); background: var(--card); color: var(--accent); cursor: pointer;
+    }
+    .progress-track { height: 2.5px; width: 100%; background: var(--border); flex-shrink: 0; }
+    .progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.2s; }
+
+    /* Book switcher */
+    .book-strip {
+      display: flex; gap: 8px; overflow-x: auto; padding: 6px 16px 8px; flex-shrink: 0;
+      scrollbar-width: none;
+    }
+    .book-strip::-webkit-scrollbar { display: none; }
+    .book-chip {
+      padding: 5px 12px; border-radius: 18px; font-size: 12px; font-weight: 600;
+      background: var(--card); border: 1px solid var(--border); color: var(--muted);
+      white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+    }
+    .book-chip.active { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--card)); }
+
+    /* Feed Snap Pager */
+    .main-area { flex: 1; overflow: hidden; position: relative; }
+    .pager {
+      height: 100%; width: 100%; overflow-y: auto;
+      scroll-snap-type: y mandatory; -webkit-overflow-scrolling: touch;
+      padding: 0 14px;
+    }
+    .pager::-webkit-scrollbar { display: none; }
+    .card-slide {
+      height: 100%; width: 100%; scroll-snap-align: start; scroll-snap-stop: always;
+      padding: 12px 0; display: flex;
+    }
+    .idea-card {
+      position: relative; flex: 1; border-radius: 26px; padding: 20px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 14%, var(--card)) 0%, var(--card) 42%, var(--card) 100%);
+      border: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden;
+    }
+    .idea-card.white-paper {
+      background: #FFFFFF !important; border-color: #E5E7EB !important; color: #111827 !important;
+    }
+    .card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .book-meta { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .avatar {
+      width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--on-accent);
+      display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; flex-shrink: 0;
+    }
+    .book-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .book-page { font-size: 12px; font-weight: 600; color: var(--accent); }
+    .font-controls { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .mini-pill {
+      padding: 4px 8px; border-radius: 9px; font-size: 11px; font-weight: 700;
+      background: rgba(0,0,0,0.35); border: 1px solid var(--border); color: var(--text); cursor: pointer;
+    }
+    .white-paper .mini-pill { background: #F3F4F6; border-color: #E5E7EB; color: #111827; }
+    .accent-bar { width: 42px; height: 4px; border-radius: 2px; background: var(--accent); margin: 14px 0; flex-shrink: 0; }
+    .card-body {
+      flex: 1; display: flex; align-items: center; overflow: hidden;
+      font-family: 'Literata', Georgia, serif; line-height: 1.5;
+      -webkit-user-select: text; user-select: text;
+    }
+    .white-paper .card-body { align-items: flex-start; color: #111827; }
+    .card-text { width: 100%; margin: 0; white-space: pre-wrap; }
+    .card-dock {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-top: 12px; margin-top: 12px; border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+    }
+    .read-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 14px;
+      font-size: 12px; font-weight: 700; color: var(--green); background: rgba(0,186,124,0.14);
+    }
+    .stash-btn {
+      padding: 8px 20px; border-radius: 22px; font-size: 13px; font-weight: 700;
+      border: 1px solid var(--border); background: rgba(0,0,0,0.45); color: var(--text); cursor: pointer;
+    }
+    .stash-btn.saved { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+    .dock-icons { display: flex; gap: 8px; }
+
+    /* Top-docked Selection Action Bar (never hides bottom text!) */
+    .sel-bar {
+      position: fixed; top: calc(env(safe-area-inset-top) + 64px); left: 22px; right: 22px; z-index: 400;
+      background: rgba(18,20,24,0.97); border: 1px solid #2F3336; border-radius: 18px; padding: 10px 12px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.55); display: none; flex-direction: column; gap: 8px;
+    }
+    .sel-bar.open { display: flex; }
+    .sel-row { display: flex; align-items: center; gap: 8px; }
+    .sel-preview { flex: 1; font-size: 12px; font-weight: 600; color: #E7E9EA; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sel-btn {
+      flex: 1; padding: 9px 10px; border-radius: 12px; font-size: 13px; font-weight: 700;
+      border: 1px solid #333842; background: #1E2229; color: #fff; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+    }
+    .sel-btn.accent { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+    /* Bottom Nav */
+    .bottom-nav {
+      display: flex; border-top: 1px solid var(--border); background: var(--bg); flex-shrink: 0;
+    }
+    .nav-item {
+      flex: 1; padding: 10px 0; display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 11px; font-weight: 700; color: var(--muted); background: none; border: none; cursor: pointer;
+    }
+    .nav-item.active { color: var(--accent); }
+
+    /* Library View */
+    .library-view { height: 100%; overflow-y: auto; padding: 14px 16px 28px; display: none; flex-direction: column; gap: 12px; }
+    .library-view.active { display: flex; }
+    .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+    .stat-val { font-size: 20px; font-weight: 800; }
+    .stat-lbl { font-size: 11px; color: var(--muted); }
+    .subtabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .subtab {
+      padding: 8px; border-radius: 18px; text-align: center; font-size: 12px; font-weight: 700;
+      background: var(--card); color: var(--muted); border: none; cursor: pointer;
+    }
+    .subtab.active { background: var(--accent); color: var(--on-accent); }
+    .lib-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 600; background: rgba(0,0,0,0.78);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 420px; max-height: 84dvh; overflow-y: auto;
+      background: var(--card); border: 1px solid var(--border); border-radius: 24px; padding: 18px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .input {
+      width: 100%; padding: 11px 13px; border-radius: 12px; font-size: 14px;
+      background: var(--bg); border: 1px solid var(--border); color: var(--text); font-family: inherit;
+    }
+    .ios-tip {
+      margin: 0 16px 6px; padding: 8px 12px; border-radius: 12px; font-size: 11px;
+      background: color-mix(in srgb, var(--accent) 16%, var(--card)); border: 1px solid var(--accent);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0;
+    }
+    .empty {
+      height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 32px; gap: 12px;
+    }
+    .toast {
+      position: fixed; bottom: calc(env(safe-area-inset-bottom) + 74px); left: 50%; transform: translateX(-50%);
+      background: var(--card); border: 1px solid var(--accent); color: var(--text);
+      padding: 9px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; z-index: 800;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <!-- Splash Screen -->
+  <div id="splash">
+    <div class="splash-lockup">
+      <svg class="splash-k" viewBox="0 0 100 120" fill="none">
+        <defs>
+          <linearGradient id="kFold" x1="35" y1="60" x2="88" y2="115" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#1D4ED8"/>
+            <stop offset="100%" stop-color="#3B82F6"/>
+          </linearGradient>
+        </defs>
+        <path d="M22 67 Q56 76 70 120 L96 120 Q80 67 24 54 Z" fill="url(#kFold)"/>
+        <path d="M22 52 Q58 43 70 0 L96 0 Q80 64 22 73 Z" fill="#3B82F6"/>
+        <rect x="0" y="0" width="25" height="120" fill="#3B82F6"/>
+      </svg>
+      <div class="splash-word">ardIt</div>
+    </div>
+  </div>
+
+  <div id="app">
+    <div class="topbar">
+      <div class="brand">KardIt</div>
+      <div class="top-actions">
+        <button class="icon-circle" id="btnTheme" title="Themes">🎨</button>
+        <button class="pill-btn" id="btnMode">Cards</button>
+        <button class="pill-btn primary" id="btnAddPdf">+ PDF</button>
+        <input type="file" id="pdfInput" accept="application/pdf" hidden />
+      </div>
+    </div>
+
+    <div class="ios-tip" id="iosTip" style="display:none;">
+      <span>📲 <b>iPhone tip:</b> Tap Safari <b>Share → Add to Home Screen</b> to install KardIt as a full-screen app!</span>
+      <button class="mini-pill" onclick="document.getElementById('iosTip').style.display='none'">✕</button>
+    </div>
+
+    <div class="book-strip" id="bookStrip" style="display:none;"></div>
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+    <div class="main-area">
+      <div class="pager" id="feedPager"></div>
+      <div class="library-view" id="libraryView"></div>
+    </div>
+
+    <div class="bottom-nav">
+      <button class="nav-item active" id="navFeed"><span>🗂️</span>Discover</button>
+      <button class="nav-item" id="navLibrary"><span>📚</span>Library & Saves</button>
+    </div>
+  </div>
+
+  <!-- Top-Docked Floating Selection Bar -->
+  <div class="sel-bar" id="selBar">
+    <div class="sel-row">
+      <div class="sel-preview" id="selPreview">""</div>
+      <button class="mini-pill" id="btnClearSel">✕</button>
+    </div>
+    <div class="sel-row">
+      <button class="sel-btn" id="btnApplyHighlight">
+        <span id="hlDot" style="width:13px;height:13px;border-radius:50%;background:#FFD400;display:inline-block;"></span>
+        Highlight
+      </button>
+      <input type="color" id="hlColorPicker" value="#FFD400" style="width:38px;height:38px;border:none;border-radius:50%;background:none;cursor:pointer;" title="Pick any highlight color" />
+      <button class="sel-btn accent" id="btnSelTranslate">🌐 Translate</button>
+    </div>
+  </div>
+
+  <!-- Translate Modal -->
+  <div class="modal-backdrop" id="translateModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <div style="font-size:18px;font-weight:800;">Google Translate</div>
+          <div id="trMeta" style="font-size:12px;color:var(--muted);"></div>
+        </div>
+        <button class="mini-pill" onclick="closeModal('translateModal')">✕</button>
+      </div>
+      <input class="input" id="trLangInput" placeholder="Any language (Arabic, French, Spanish...)" />
+      <input class="input" id="trWordInput" placeholder="Word or sentence you don't know..." />
+      <button class="pill-btn primary" style="justify-content:center;padding:12px;" id="btnRunTranslate">Translate & Explain</button>
+      <div id="trResultBox" style="display:none;background:var(--bg);border:1px solid var(--accent);border-radius:16px;padding:14px;">
+        <div id="trWordTitle" style="font-weight:800;font-size:16px;"></div>
+        <div id="trTranslation" style="color:var(--accent);font-weight:800;font-size:20px;margin:6px 0;"></div>
+        <div id="trExplanation" style="font-size:14px;line-height:1.5;color:var(--text);"></div>
+        <button class="pill-btn" style="width:100%;justify-content:center;margin-top:12px;border-color:var(--accent);" id="btnSaveVocab">Save Word to This Book</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Themes Modal -->
+  <div class="modal-backdrop" id="themeModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div style="font-size:18px;font-weight:800;">Themes</div>
+        <button class="mini-pill" onclick="closeModal('themeModal')">✕</button>
+      </div>
+      <div id="themeList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:13px;font-weight:700;">Create Custom Theme</div>
+        <input class="input" id="ctName" placeholder="Theme name (e.g. Midnight Velvet)" />
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;font-size:11px;">
+          <label>Bg<br/><input type="color" id="ctBg" value="#081221" /></label>
+          <label>Card<br/><input type="color" id="ctCard" value="#102038" /></label>
+          <label>Accent<br/><input type="color" id="ctAccent" value="#38BDF8" /></label>
+          <label>Text<br/><input type="color" id="ctText" value="#E6F0FC" /></label>
+        </div>
+        <button class="pill-btn primary" style="justify-content:center;padding:11px;" id="btnSaveTheme">Save & Apply Theme</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Importing Overlay -->
+  <div class="modal-backdrop" id="importModal">
+    <div class="modal" style="text-align:center;align-items:center;">
+      <div style="font-size:28px;">📖</div>
+      <div style="font-weight:800;font-size:16px;">Building your KardIt deck...</div>
+      <div id="importStatus" style="font-size:13px;color:var(--muted);">Reading PDF...</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const PRESET_THEMES = [
+  { id:'pitch_black', name:'Pitch Black', bg:'#000000', card:'#16181C', accent:'#1D9BF0', text:'#E7E9EA' },
+  { id:'warm_paper', name:'Warm Paper', bg:'#F2E8D5', card:'#FFFBF2', accent:'#B85D19', text:'#2B2118' },
+  { id:'midnight', name:'Midnight', bg:'#071120', card:'#102038', accent:'#38BDF8', text:'#E6F0FC' },
+  { id:'forest', name:'Forest Ink', bg:'#071510', card:'#10261E', accent:'#10B981', text:'#E5F6EE' },
+  { id:'sunset', name:'Sunset Noir', bg:'#0E0910', card:'#1D1421', accent:'#FF6B6B', text:'#F7ECF5' },
+  { id:'light', name:'Clean Light', bg:'#F1F3F6', card:'#FFFFFF', accent:'#2563EB', text:'#111827' }
+];
+
+const LANG_MAP = {
+  arabic:'ar', arabe:'ar', darija:'ar', moroccan:'ar', french:'fr', francais:'fr', english:'en',
+  spanish:'es', german:'de', turkish:'tr', italian:'it', portuguese:'pt', russian:'ru',
+  hindi:'hi', urdu:'ur', chinese:'zh-CN', japanese:'ja', korean:'ko', persian:'fa', farsi:'fa',
+  dutch:'nl', polish:'pl', swedish:'sv', greek:'el', indonesian:'id', vietnamese:'vi', thai:'th',
+  swahili:'sw', ukrainian:'uk', romanian:'ro', czech:'cs', hebrew:'iw', kurdish:'ku', tagalog:'tl'
+};
+
+let state = {
+  books: JSON.parse(localStorage.getItem('kardit_books') || '[]'),
+  saved: JSON.parse(localStorage.getItem('kardit_saved') || '[]'),
+  vocab: JSON.parse(localStorage.getItem('kardit_vocab') || '[]'),
+  highlights: JSON.parse(localStorage.getItem('kardit_highlights') || '[]'),
+  customThemes: JSON.parse(localStorage.getItem('kardit_themes') || '[]'),
+  activeThemeId: localStorage.getItem('kardit_theme_id') || 'pitch_black',
+  activeBookId: localStorage.getItem('kardit_active_book') || null,
+  preferredLang: localStorage.getItem('kardit_lang') || 'Arabic',
+  highlightColor: localStorage.getItem('kardit_hl_color') || '#FFD400',
+  fontSize: parseInt(localStorage.getItem('kardit_font') || '22', 10),
+  viewMode: 'cards', // 'cards' | 'pages'
+  tab: 'feed',       // 'feed' | 'library'
+  libSubTab: 'books',
+  detailBookId: null,
+  wordSearch: '',
+  currentSelection: null, // { text, pageNumber, bookId }
+  lastTranslation: null
+};
+
+function persist() {
+  localStorage.setItem('kardit_books', JSON.stringify(state.books));
+  localStorage.setItem('kardit_saved', JSON.stringify(state.saved));
+  localStorage.setItem('kardit_vocab', JSON.stringify(state.vocab));
+  localStorage.setItem('kardit_highlights', JSON.stringify(state.highlights));
+  localStorage.setItem('kardit_themes', JSON.stringify(state.customThemes));
+  localStorage.setItem('kardit_theme_id', state.activeThemeId);
+  if (state.activeBookId) localStorage.setItem('kardit_active_book', state.activeBookId);
+  localStorage.setItem('kardit_lang', state.preferredLang);
+  localStorage.setItem('kardit_hl_color', state.highlightColor);
+  localStorage.setItem('kardit_font', String(state.fontSize));
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(window._t);
+  window._t = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+function applyTheme() {
+  const all = [...state.customThemes, ...PRESET_THEMES];
+  const t = all.find(x => x.id === state.activeThemeId) || PRESET_THEMES[0];
+  const r = document.documentElement.style;
+  r.setProperty('--bg', t.bg);
+  r.setProperty('--card', t.card);
+  r.setProperty('--accent', t.accent);
+  r.setProperty('--text', t.text);
+  const isLight = parseInt(t.bg.slice(1,3),16)*0.299 + parseInt(t.bg.slice(3,5),16)*0.587 + parseInt(t.bg.slice(5,7),16)*0.114 > 140;
+  r.setProperty('--muted', isLight ? '#555C66' : '#80868D');
+  r.setProperty('--border', isLight ? '#D7DCE2' : '#2F3336');
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', t.bg);
+}
+
+function sliceText(text, maxChars) {
+  if (text.length <= maxChars) return [text];
+  const out = []; let buf = '';
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  for (const s of sentences) {
+    if (buf && (buf.length + s.length + 1) > maxChars) { out.push(buf.trim()); buf = ''; }
+    if (s.length > maxChars) {
+      for (const w of s.split(/\s+/)) {
+        if (buf && (buf.length + w.length + 1) > maxChars) { out.push(buf.trim()); buf = ''; }
+        buf += (buf ? ' ' : '') + w;
+      }
+    } else { buf += (buf ? ' ' : '') + s; }
+  }
+  if (buf.trim()) out.push(buf.trim());
+  return out;
+}
+
+function getFittedCards(book) {
+  const raw = JSON.parse(localStorage.getItem('kardit_pages_' + book.id) || '[]');
+  const scale = 22 / Math.max(18, Math.min(30, state.fontSize));
+  const base = state.viewMode === 'pages' ? 300 : 220;
+  const maxChars = Math.max(100, Math.min(480, Math.round(base * scale * scale)));
+  const cards = [];
+  raw.forEach((pageText, idx) => {
+    const pNum = idx + 1;
+    const parts = sliceText(pageText || ('Page ' + pNum), maxChars);
+    parts.forEach((txt, pi) => {
+      cards.push({ id: `${book.id}_p${pNum}_${pi}`, bookId: book.id, pageNumber: pNum, partNum: pi + 1, partTotal: parts.length, text: txt });
+    });
+  });
+  return cards;
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function renderHighlightedHtml(text, bookId, pageNumber) {
+  let html = escapeHtml(text);
+  const hls = state.highlights.filter(h => h.bookId === bookId && h.pageNumber === pageNumber);
+  hls.forEach(h => {
+    if (!h.text) return;
+    const safe = escapeHtml(h.text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    html = html.replace(new RegExp(safe, 'gi'), m => `<mark style="background:${h.color}66;color:inherit;border-radius:4px;padding:0 2px;">${m}</mark>`);
+  });
+  return html;
+}
+
+function getActiveBook() {
+  return state.books.find(b => b.id === state.activeBookId) || state.books[0] || null;
+}
+
+function renderFeed() {
+  const pager = document.getElementById('feedPager');
+  const strip = document.getElementById('bookStrip');
+  const fill = document.getElementById('progressFill');
+  const modeBtn = document.getElementById('btnMode');
+  modeBtn.textContent = state.viewMode === 'cards' ? 'Cards' : 'Pages';
+
+  if (state.books.length > 1) {
+    strip.style.display = 'flex';
+    const ab = getActiveBook();
+    strip.innerHTML = state.books.map(b =>
+      `<div class="book-chip ${ab && b.id===ab.id?'active':''}" onclick="selectBook('${b.id}')">${escapeHtml(b.title)}</div>`
+    ).join('');
+  } else {
+    strip.style.display = 'none';
+  }
+
+  const book = getActiveBook();
+  if (!book) {
+    fill.style.width = '0%';
+    pager.innerHTML = `<div class="empty">
+      <div style="font-size:44px;">📖</div>
+      <div style="font-size:22px;font-weight:800;">Swipe books, not noise</div>
+      <div style="font-size:14px;color:var(--muted);max-width:300px;line-height:1.5;">
+        Add any PDF book from your iPhone. KardIt turns it into swipeable cards and tracks your read pages, highlights & words.
+      </div>
+      <button class="pill-btn primary" style="padding:13px 24px;font-size:15px;" onclick="document.getElementById('pdfInput').click()">+ Add PDF Book</button>
+    </div>`;
+    return;
+  }
+
+  const pct = Math.round(((book.readPages?.length || 0) / Math.max(1, book.totalPages)) * 100);
+  fill.style.width = pct + '%';
+
+  const cards = getFittedCards(book);
+  const isWhite = state.viewMode === 'pages';
+
+  pager.innerHTML = cards.map((c, idx) => {
+    const isSaved = state.saved.some(s => s.id === c.id);
+    const bodyHtml = renderHighlightedHtml(c.text, book.id, c.pageNumber);
+    return `<div class="card-slide" data-idx="${idx}" data-page="${c.pageNumber}" data-card-id="${c.id}">
+      <div class="idea-card ${isWhite ? 'white-paper' : ''}">
+        <div class="card-header">
+          <div class="book-meta">
+            ${isWhite ? '' : `<div class="avatar">${escapeHtml(book.title.slice(0,1).toUpperCase())}</div>`}
+            <div style="min-width:0;">
+              <div class="book-title">${escapeHtml(isWhite ? `Page ${c.pageNumber}/${book.totalPages}${c.partTotal>1?' · '+c.partNum+'/'+c.partTotal:''}` : book.title)}</div>
+              ${isWhite ? '' : `<div class="book-page">Page ${c.pageNumber} of ${book.totalPages}</div>`}
+            </div>
+          </div>
+          <div class="font-controls">
+            <button class="mini-pill" onclick="changeFont(-2)">A-</button>
+            <button class="mini-pill" onclick="changeFont(2)">A+</button>
+            <span class="mini-pill">${idx+1}/${cards.length}</span>
+          </div>
+        </div>
+        ${isWhite ? '<div style="height:1px;background:#E5E7EB;margin:10px 0 14px;"></div>' : '<div class="accent-bar"></div>'}
+        <div class="card-body" data-book="${book.id}" data-page="${c.pageNumber}">
+          <p class="card-text" style="font-size:${state.fontSize}px;">${bodyHtml}</p>
+        </div>
+        <div class="card-dock">
+          <div class="read-pill">✓ Read</div>
+          <button class="stash-btn ${isSaved?'saved':''}" onclick="toggleStash('${c.id}', ${idx})">${isSaved?'Stashed':'Stash'}</button>
+          <div class="dock-icons">
+            <button class="icon-circle" onclick="openTranslate('${book.id}', ${c.pageNumber}, '')" title="Translate">🌐</button>
+            <button class="icon-circle" onclick="shareCardImage('${c.id}')" title="Share card">↗</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  // Restore scroll position
+  const targetIdx = Math.min(cards.length - 1, Math.max(0, book.lastCardIndex || 0));
+  if (targetIdx > 0 && pager.children[targetIdx]) {
+    pager.children[targetIdx].scrollIntoView();
+  }
+}
+
+// Track read pages on snap scroll
+document.getElementById('feedPager').addEventListener('scroll', () => {
+  clearTimeout(window._sc);
+  window._sc = setTimeout(() => {
+    const pager = document.getElementById('feedPager');
+    const book = getActiveBook();
+    if (!book || !pager.clientHeight) return;
+    const idx = Math.round(pager.scrollTop / pager.clientHeight);
+    const slide = pager.children[idx];
+    if (!slide) return;
+    const pageNum = parseInt(slide.dataset.page, 10);
+    book.lastCardIndex = idx;
+    if (!book.readPages) book.readPages = [];
+    if (!book.readPages.includes(pageNum)) book.readPages.push(pageNum);
+    persist();
+    const pct = Math.round((book.readPages.length / Math.max(1, book.totalPages)) * 100);
+    document.getElementById('progressFill').style.width = pct + '%';
+  }, 140);
+});
+
+// Native iOS Text Selection listener -> top-docked action bar!
+document.addEventListener('selectionchange', () => {
+  const sel = window.getSelection();
+  const txt = sel ? sel.toString().trim() : '';
+  const bar = document.getElementById('selBar');
+  if (txt.length >= 2 && state.tab === 'feed') {
+    const anchorEl = sel.anchorNode?.parentElement?.closest('.card-body');
+    if (anchorEl) {
+      state.currentSelection = {
+        text: txt,
+        bookId: anchorEl.dataset.book,
+        pageNumber: parseInt(anchorEl.dataset.page, 10)
+      };
+      document.getElementById('selPreview').textContent = `"${txt}"`;
+      document.getElementById('hlDot').style.background = state.highlightColor;
+      document.getElementById('hlColorPicker').value = state.highlightColor;
+      bar.classList.add('open');
+      return;
+    }
+  }
+  if (!txt) bar.classList.remove('open');
+});
+
+document.getElementById('btnClearSel').onclick = () => {
+  window.getSelection()?.removeAllRanges();
+  document.getElementById('selBar').classList.remove('open');
+};
+
+document.getElementById('hlColorPicker').oninput = (e) => {
+  state.highlightColor = e.target.value;
+  document.getElementById('hlDot').style.background = state.highlightColor;
+  persist();
+};
+
+document.getElementById('btnApplyHighlight').onclick = () => {
+  const s = state.currentSelection;
+  if (!s) return;
+  state.highlights = state.highlights.filter(h => !(h.bookId === s.bookId && h.pageNumber === s.pageNumber && h.text.toLowerCase() === s.text.toLowerCase()));
+  state.highlights.unshift({ id: crypto.randomUUID(), bookId: s.bookId, pageNumber: s.pageNumber, text: s.text, color: state.highlightColor });
+  persist();
+  window.getSelection()?.removeAllRanges();
+  document.getElementById('selBar').classList.remove('open');
+  renderFeed();
+  toast('Highlighted!');
+};
+
+document.getElementById('btnSelTranslate').onclick = () => {
+  const s = state.currentSelection;
+  if (!s) return;
+  window.getSelection()?.removeAllRanges();
+  document.getElementById('selBar').classList.remove('open');
+  openTranslate(s.bookId, s.pageNumber, s.text);
+};
+
+window.changeFont = (delta) => {
+  state.fontSize = Math.max(16, Math.min(30, state.fontSize + delta));
+  persist();
+  renderFeed();
+};
+
+window.selectBook = (id, cardIdx) => {
+  state.activeBookId = id;
+  if (typeof cardIdx === 'number') {
+    const b = state.books.find(x => x.id === id);
+    if (b) b.lastCardIndex = cardIdx;
+  }
+  state.tab = 'feed';
+  state.detailBookId = null;
+  persist();
+  renderAll();
+};
+
+window.toggleStash = (cardId, idx) => {
+  const book = getActiveBook(); if (!book) return;
+  const cards = getFittedCards(book);
+  const card = cards.find(c => c.id === cardId); if (!card) return;
+  const exists = state.saved.some(s => s.id === cardId);
+  if (exists) {
+    state.saved = state.saved.filter(s => s.id !== cardId);
+    toast('Removed from Stash');
+  } else {
+    state.saved.unshift({ id: cardId, bookId: book.id, bookTitle: book.title, pageNumber: card.pageNumber, cardIndex: idx, text: card.text });
+    toast('Stashed to Library');
+  }
+  persist();
+  renderFeed();
+};
+
+// Online Google Translate + Explanation
+let trContext = null;
+window.openTranslate = (bookId, pageNumber, initialWord) => {
+  const book = state.books.find(b => b.id === bookId) || getActiveBook();
+  if (!book) return;
+  trContext = { book, pageNumber };
+  document.getElementById('trMeta').textContent = `${book.title} · p.${pageNumber}`;
+  document.getElementById('trLangInput').value = state.preferredLang;
+  document.getElementById('trWordInput').value = initialWord || '';
+  document.getElementById('trResultBox').style.display = 'none';
+  document.getElementById('translateModal').classList.add('open');
+  if (initialWord) runTranslate();
+};
+
+async function runTranslate() {
+  const word = document.getElementById('trWordInput').value.trim();
+  const langName = document.getElementById('trLangInput').value.trim() || 'Arabic';
+  if (!word) return;
+  state.preferredLang = langName; persist();
+  const code = LANG_MAP[langName.toLowerCase()] || langName.toLowerCase().slice(0,2);
+  const btn = document.getElementById('btnRunTranslate');
+  btn.textContent = 'Translating...'; btn.disabled = true;
+  try {
+    const trRes = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(code)}&dt=t&q=${encodeURIComponent(word)}`).then(r => r.json());
+    const translated = (trRes[0] || []).map(x => x[0]).join('').trim() || word;
+    let explanation = `"${word}" → ${translated}`;
+    if (!word.includes(' ')) {
+      try {
+        const dRes = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word.toLowerCase())}`).then(r => r.ok ? r.json() : null);
+        const enDef = dRes?.[0]?.meanings?.[0]?.definitions?.[0]?.definition;
+        if (enDef) {
+          if (code === 'en') explanation = enDef;
+          else {
+            const defTr = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(code)}&dt=t&q=${encodeURIComponent(enDef)}`).then(r => r.json());
+            explanation = (defTr[0] || []).map(x => x[0]).join('').trim() || enDef;
+          }
+        }
+      } catch {}
+    }
+    state.lastTranslation = { word, translation: translated, explanation, langName };
+    document.getElementById('trWordTitle').textContent = word;
+    document.getElementById('trTranslation').textContent = translated;
+    document.getElementById('trExplanation').textContent = explanation;
+    document.getElementById('trResultBox').style.display = 'block';
+  } catch {
+    toast('Check internet connection');
+  } finally {
+    btn.textContent = 'Translate & Explain'; btn.disabled = false;
+  }
+}
+document.getElementById('btnRunTranslate').onclick = runTranslate;
+document.getElementById('btnSaveVocab').onclick = () => {
+  if (!state.lastTranslation || !trContext) return;
+  state.vocab.unshift({
+    id: crypto.randomUUID(),
+    bookId: trContext.book.id,
+    bookTitle: trContext.book.title,
+    pageNumber: trContext.pageNumber,
+    ...state.lastTranslation
+  });
+  persist();
+  toast(`Saved to ${trContext.book.title}`);
+  closeModal('translateModal');
+};
+
+// Share Visual Card Image (1080x1350 PNG) via Native iOS Share Sheet
+window.shareCardImage = async (cardId) => {
+  const book = getActiveBook(); if (!book) return;
+  const card = getFittedCards(book).find(c => c.id === cardId); if (!card) return;
+  const all = [...state.customThemes, ...PRESET_THEMES];
+  const t = all.find(x => x.id === state.activeThemeId) || PRESET_THEMES[0];
+  const isWhite = state.viewMode === 'pages';
+
+  const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1350;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = isWhite ? '#F3F4F6' : t.bg; ctx.fillRect(0,0,1080,1350);
+  ctx.fillStyle = isWhite ? '#FFFFFF' : t.card;
+  ctx.beginPath(); ctx.roundRect(64,64,952,1222,64); ctx.fill();
+  ctx.strokeStyle = isWhite ? '#E5E7EB' : '#2F3336'; ctx.lineWidth = 3; ctx.stroke();
+
+  ctx.fillStyle = t.accent; ctx.beginPath(); ctx.arc(178,168,46,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#FFFFFF'; ctx.font = '800 44px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(book.title.slice(0,1).toUpperCase(), 178, 184);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = isWhite ? '#111827' : t.text; ctx.font = '700 36px sans-serif';
+  ctx.fillText(book.title.slice(0,28), 252, 162);
+  ctx.fillStyle = t.accent; ctx.font = '700 30px sans-serif';
+  ctx.fillText('Page ' + card.pageNumber, 252, 204);
+  ctx.fillStyle = t.accent; ctx.beginPath(); ctx.roundRect(132,262,110,10,5); ctx.fill();
+
+  ctx.fillStyle = isWhite ? '#111827' : t.text; ctx.font = '48px Georgia, serif';
+  const words = card.text.split(/\s+/); let line = '', y = 370;
+  for (const w of words) {
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > 810) { ctx.fillText(line, 132, y); line = w; y += 68; }
+    else line = test;
+    if (y > 1100) break;
+  }
+  if (line && y <= 1140) ctx.fillText(line, 132, y);
+  ctx.fillStyle = isWhite ? '#6B7280' : '#71767B'; ctx.font = '700 30px sans-serif';
+  ctx.fillText('KardIt', 132, 1226);
+
+  cv.toBlob(async (blob) => {
+    const file = new File([blob], 'KardIt-card.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file] });
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'KardIt-card.png'; a.click();
+    }
+  });
+};
+
+// Library & Per-Book Searchable Words
+function renderLibrary() {
+  const el = document.getElementById('libraryView');
+  if (state.detailBookId) {
+    const b = state.books.find(x => x.id === state.detailBookId);
+    if (!b) { state.detailBookId = null; renderLibrary(); return; }
+    const q = state.wordSearch.trim().toLowerCase();
+    const words = state.vocab.filter(v => v.bookId === b.id && (!q || v.word.toLowerCase().includes(q) || v.translation.toLowerCase().includes(q) || v.explanation.toLowerCase().includes(q)));
+    el.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button class="mini-pill" onclick="state.detailBookId=null;renderLibrary()">← Back</button>
+        <div style="font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(b.title)}</div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="pill-btn primary" style="flex:1;justify-content:center;padding:11px;" onclick="selectBook('${b.id}')">Continue Reading →</button>
+        <button class="pill-btn" style="border-color:var(--accent);color:var(--accent);" onclick="openTranslate('${b.id}', 1, '')">+ Word</button>
+      </div>
+      <input class="input" placeholder="Search saved words in this book..." value="${escapeHtml(state.wordSearch)}" oninput="state.wordSearch=this.value;renderLibrary()" />
+      ${words.length ? words.map(w => `
+        <div class="lib-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><b>${escapeHtml(w.word)}</b> <span style="color:var(--accent);font-weight:700;">→ ${escapeHtml(w.translation)}</span></div>
+            <span style="font-size:11px;color:var(--muted);">p.${w.pageNumber} · ${escapeHtml(w.langName||'')}</span>
+          </div>
+          <div style="font-size:13px;color:var(--muted);line-height:1.45;">${escapeHtml(w.explanation)}</div>
+        </div>`).join('') : '<div style="text-align:center;color:var(--muted);padding:32px;">No saved words for this book yet.</div>'}
+    `;
+    return;
+  }
+
+  const totalPagesRead = state.books.reduce((s,b) => s + (b.readPages?.length||0), 0);
+  el.innerHTML = `
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-val" style="color:var(--green)">${totalPagesRead}</div><div class="stat-lbl">Pages Read</div></div>
+      <div class="stat-card"><div class="stat-val" style="color:var(--gold)">${state.saved.length}</div><div class="stat-lbl">Stashed</div></div>
+      <div class="stat-card"><div class="stat-val" style="color:var(--accent)">${state.vocab.length}</div><div class="stat-lbl">Words</div></div>
+    </div>
+    <div class="subtabs">
+      <button class="subtab ${state.libSubTab==='books'?'active':''}" onclick="state.libSubTab='books';renderLibrary()">Books</button>
+      <button class="subtab ${state.libSubTab==='saved'?'active':''}" onclick="state.libSubTab='saved';renderLibrary()">Stashed (${state.saved.length})</button>
+      <button class="subtab ${state.libSubTab==='read'?'active':''}" onclick="state.libSubTab='read';renderLibrary()">Read Pages</button>
+    </div>
+    ${state.libSubTab === 'books' ? (
+      state.books.length ? state.books.map(b => {
+        const wc = state.vocab.filter(v => v.bookId === b.id).length;
+        const sc = state.saved.filter(s => s.bookId === b.id).length;
+        const pct = Math.round(((b.readPages?.length||0)/Math.max(1,b.totalPages))*100);
+        return `<div class="lib-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-weight:800;font-size:15px;">${escapeHtml(b.title)}</div>
+            <button class="mini-pill" style="color:var(--pink)" onclick="deleteBook('${b.id}')">Delete</button>
+          </div>
+          <div style="font-size:12px;color:var(--muted);">${b.readPages?.length||0}/${b.totalPages} pages · ${sc} stashed · ${wc} words</div>
+          <div class="progress-track" style="height:6px;border-radius:4px;"><div class="progress-fill" style="width:${pct}%;border-radius:4px;"></div></div>
+          <div style="display:flex;justify-content:space-between;">
+            <button class="pill-btn" style="color:var(--accent);border-color:var(--accent);" onclick="state.detailBookId='${b.id}';state.wordSearch='';renderLibrary()">Words (${wc}) & Search</button>
+            <button class="pill-btn primary" onclick="selectBook('${b.id}')">Read →</button>
+          </div>
+        </div>`;
+      }).join('') : '<div style="text-align:center;color:var(--muted);padding:40px;">No PDF books yet. Tap + PDF to import!</div>'
+    ) : state.libSubTab === 'saved' ? (
+      state.saved.length ? state.saved.map(s => `
+        <div class="lib-card" onclick="selectBook('${s.bookId}', ${s.cardIndex})">
+          <div style="font-size:12px;color:var(--accent);font-weight:700;">${escapeHtml(s.bookTitle)} · Page ${s.pageNumber}</div>
+          <div style="font-size:14px;line-height:1.5;font-family:'Literata',serif;">${escapeHtml(s.text)}</div>
+        </div>`).join('') : '<div style="text-align:center;color:var(--muted);padding:40px;">No stashed quotes yet.</div>'
+    ) : (
+      state.books.length ? state.books.map(b => `
+        <div class="lib-card">
+          <div style="font-weight:700;">${escapeHtml(b.title)} <span style="color:var(--green)">(${b.readPages?.length||0}/${b.totalPages})</span></div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${(b.readPages||[]).sort((a,c)=>a-c).map(p => `<span class="mini-pill" style="color:var(--green);border-color:var(--green);">p.${p}</span>`).join('')}
+          </div>
+        </div>`).join('') : '<div style="text-align:center;color:var(--muted);padding:40px;">No read pages yet.</div>'
+    )}
+  `;
+}
+
+window.deleteBook = (id) => {
+  state.books = state.books.filter(b => b.id !== id);
+  localStorage.removeItem('kardit_pages_' + id);
+  if (state.activeBookId === id) state.activeBookId = state.books[0]?.id || null;
+  persist(); renderAll(); toast('Book removed');
+};
+
+// PDF Import using pdf.js
+document.getElementById('btnAddPdf').onclick = () => document.getElementById('pdfInput').click();
+document.getElementById('pdfInput').onchange = async (e) => {
+  const file = e.target.files?.[0]; if (!file) return;
+  document.getElementById('importModal').classList.add('open');
+  try {
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    const pages = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      document.getElementById('importStatus').textContent = `Reading page ${p} of ${pdf.numPages}...`;
+      const page = await pdf.getPage(p);
+      const tc = await page.getTextContent();
+      const txt = tc.items.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
+      pages.push(txt || `Page ${p}`);
+    }
+    const id = 'bk_' + Date.now();
+    const title = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
+    localStorage.setItem('kardit_pages_' + id, JSON.stringify(pages));
+    const book = { id, title, totalPages: pdf.numPages, lastCardIndex: 0, readPages: [1] };
+    state.books.unshift(book);
+    state.activeBookId = id;
+    state.tab = 'feed';
+    persist(); renderAll();
+    toast(`Added "${title}" (${pdf.numPages} pages)`);
+  } catch (err) {
+    toast('Could not read PDF');
+  } finally {
+    document.getElementById('importModal').classList.remove('open');
+    e.target.value = '';
+  }
+};
+
+// Themes modal
+function renderThemes() {
+  const all = [...state.customThemes, ...PRESET_THEMES];
+  document.getElementById('themeList').innerHTML = all.map(t => `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:14px;background:var(--bg);border:1.5px solid ${t.id===state.activeThemeId?t.accent:'var(--border)'};cursor:pointer;" onclick="state.activeThemeId='${t.id}';persist();applyTheme();renderThemes();">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="width:24px;height:24px;border-radius:8px;background:${t.bg};border:2px solid ${t.accent};display:inline-block;"></span>
+        <span style="font-weight:700;font-size:14px;">${escapeHtml(t.name)}</span>
+      </div>
+      ${t.id===state.activeThemeId ? '<span style="color:var(--accent);font-weight:800;">✓</span>' : ''}
+    </div>
+  `).join('');
+}
+document.getElementById('btnTheme').onclick = () => { renderThemes(); document.getElementById('themeModal').classList.add('open'); };
+document.getElementById('btnSaveTheme').onclick = () => {
+  const t = {
+    id: 'ct_' + Date.now(),
+    name: document.getElementById('ctName').value.trim() || 'Custom Theme',
+    bg: document.getElementById('ctBg').value,
+    card: document.getElementById('ctCard').value,
+    accent: document.getElementById('ctAccent').value,
+    text: document.getElementById('ctText').value
+  };
+  state.customThemes.unshift(t);
+  state.activeThemeId = t.id;
+  persist(); applyTheme(); renderThemes(); closeModal('themeModal');
+  toast(`Applied "${t.name}"`);
+};
+
+window.closeModal = (id) => document.getElementById(id).classList.remove('open');
+
+document.getElementById('btnMode').onclick = () => {
+  state.viewMode = state.viewMode === 'cards' ? 'pages' : 'cards';
+  renderFeed();
+};
+document.getElementById('navFeed').onclick = () => { state.tab = 'feed'; renderAll(); };
+document.getElementById('navLibrary').onclick = () => { state.tab = 'library'; renderAll(); };
+
+function renderAll() {
+  document.getElementById('navFeed').classList.toggle('active', state.tab === 'feed');
+  document.getElementById('navLibrary').classList.toggle('active', state.tab === 'library');
+  document.getElementById('feedPager').style.display = state.tab === 'feed' ? 'block' : 'none';
+  document.getElementById('libraryView').classList.toggle('active', state.tab === 'library');
+  if (state.tab === 'feed') renderFeed(); else renderLibrary();
+}
+
+// Init
+applyTheme();
+renderAll();
+setTimeout(() => document.getElementById('splash').classList.add('hide'), 1550);
+if (/iPhone|iPad|iPod/i.test(navigator.userAgent) && !window.navigator.standalone) {
+  document.getElementById('iosTip').style.display = 'flex';
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body>
+</html>
